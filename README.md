@@ -17,17 +17,19 @@ In this project, we're using the Capsule subset of the MVTEC AD dataset and tryi
    ├── train/good/        # 219 good images
    ├── test/good/         # 23 good images
    ├── test/<defect>/     # 109 defective images in 5 defect types
-   └── ground_truth/      # pixel masks (not used yet)
+   └── ground_truth/      # pixel masks (only used to sanity-check defect localization)
    ```
 
-3. Open a notebook (e.g. `patchcore_capsule.ipynb`), pick the `.venv` kernel and run all cells.
+3. Open `patchcore_capsule.ipynb`, pick the `.venv` kernel and run all cells. It saves its results to `outputs/patchcore_results.npz`.
+4. Then run `defect_classification.ipynb`, which reads that file. The first run downloads DINOv2 (~350 MB) via `torch.hub`.
 
 ## Repository Structure
 
-| File                      | What it is                              |
-| ------------------------- | --------------------------------------- |
-| `patchcore_capsule.ipynb` | PatchCore baseline on the capsule data  |
-| `pyproject.toml`          | Dependencies (managed with uv)          |
+| File                           | What it is                                                     |
+| ------------------------------ | -------------------------------------------------------------- |
+| `patchcore_capsule.ipynb`      | Stage 1: PatchCore, defective or not                           |
+| `defect_classification.ipynb`  | Stage 2: which defect type, for images PatchCore flags         |
+| `pyproject.toml`               | Dependencies (managed with uv)                                 |
 
 ## PatchCore Notebook
 
@@ -54,6 +56,28 @@ The cost is a smaller memory bank (165 images instead of 219).
 | 0.984       | 0.862 (94 / 109) | 0.043 (1 / 23) |
 
 The test set is small, so treat recall and FPR as rough estimates.
+
+### Phase 1 follow-up on pills
+
+We ran [PatchCore on pills](patchcore_pill.ipynb) with a separate memory bank and threshold. The pill threshold of 2.0835 flagged 1 of 53 good calibration images (1.89%). On the test set, it flagged **1/26 good pills (3.85% FPR)** and caught **122/141 defects (86.52% recall)**, with an image AUROC of **0.9523**.
+
+Pooling the two test sets would more than double the number of good examples, from 23 to 49, while changing the observed FPR only slightly: **1/23 (4.35%)** for capsules alone and **2/49 (4.08%)** across both products. We have yet to decide whether to use the combined result in the final report.
+
+## Defect Classification Notebook
+
+When PatchCore flags a capsule, the second stage predicts one of five defect types: crack, faulty imprint, poke, scratch, or squeeze.
+
+The notebook crops a 320×320 square around the spot PatchCore finds most unusual. In 97% of defective images, that square includes at least part of the marked defect. A pretrained image model (DINOv2) turns the crop into numbers that describe its appearance. A classifier called logistic regression learns from labelled examples to predict the defect type.
+
+### How we tested it
+
+We tested the classifier on all 109 labelled defective capsules. We divided them into five groups with a similar mix of defect types, trained on four groups, and tested on the fifth. Each group took a turn as the test group, so every prediction was made on an image the classifier had been trained without. We repeated this with ten different shuffles.
+
+### Results
+
+- **Classifier alone:** It named the defect correctly 78.7% of the time on average. Always guessing the most common type would give about 21%. The most common mix-up was between cracks and pokes.
+- **Both stages together:** In one five-group run, PatchCore flagged 94 of the 109 defective capsules. The classifier gave 73 of those 94 the right label (77.7%). Overall, **73 of 109 defects (67.0%) were both detected and correctly identified**.
+- One good capsule also reached the classifier. Because it must choose one of the five defect types, it labelled that capsule as a squeeze.
 
 ## Evaluation Metrics
 

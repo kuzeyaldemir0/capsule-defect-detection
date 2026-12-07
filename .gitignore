@@ -9,8 +9,11 @@ wheels/
 # Virtual environments
 .venv
 
-# Dataset
+# Datasets
 capsule/
+pill/
 
 # macOS
 .DS_Store
+# Notebook outputs
+outputs/
